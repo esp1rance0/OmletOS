@@ -1,6 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -e
 
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+HOME="${HOME:-/data/data/com.termux/files/home}"
 OMLET_DIR="$HOME/.omletos"
 BIN_DIR="$PREFIX/bin"
 CONFIG_FILE="$OMLET_DIR/config"
@@ -9,6 +11,7 @@ BASHRC="$HOME/.bashrc"
 clear
 
 cat <<'ASCII'
+
    ____           _      _    ___  ____
   / __ \         | |    | |  / _ \/ ___|
  | |  | |_ __ ___ | | ___| |_| | | \___ \
@@ -16,7 +19,8 @@ cat <<'ASCII'
  | |__| | | | | | | |  __/ |_| |_| |___) |
   \____/|_| |_| |_|_|\___|\__|\___/|____/
 
-        OmletOS Installer
+            OmletOS Installer
+
 ASCII
 
 echo
@@ -210,6 +214,78 @@ done
 EDIT_SCRIPT
 chmod +x "$BIN_DIR/OmletEdit"
 
+cat > "$BIN_DIR/OmletWallpaper" <<'WALL_SCRIPT'
+#!/data/data/com.termux/files/usr/bin/bash
+
+TERMUX_DIR="$HOME/.termux"
+mkdir -p "$TERMUX_DIR"
+
+if [ -z "$1" ]; then
+    echo "Usage: OmletWallpaper <path-to-image>"
+    echo "Supported formats depend on your Termux build, but PNG and JPG usually work."
+    exit 1
+fi
+
+IMG="$1"
+
+if [ ! -f "$IMG" ]; then
+    echo "File not found: $IMG"
+    exit 1
+fi
+
+EXT="${IMG##*.}"
+EXT_LOWER=$(echo "$EXT" | tr '[:upper:]' '[:lower:]')
+
+case "$EXT_LOWER" in
+    png)
+        DEST="$TERMUX_DIR/background.png"
+        ;;
+    jpg|jpeg)
+        DEST="$TERMUX_DIR/background.jpg"
+        ;;
+    *)
+        echo "Unsupported format: $EXT"
+        echo "Use PNG or JPG."
+        exit 1
+        ;;
+esac
+
+cp "$IMG" "$DEST"
+
+if command -v termux-reload-settings >/dev/null 2>&1; then
+    termux-reload-settings 2>/dev/null || true
+fi
+
+echo "Wallpaper set: $DEST"
+echo "If it doesn't appear, restart Termux."
+WALL_SCRIPT
+chmod +x "$BIN_DIR/OmletWallpaper"
+
+cat > "$OMLET_DIR/completions.bash" <<'COMP_SCRIPT'
+_omlet_complete() {
+    local cur prev
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+    case "$prev" in
+        OmletWallpaper)
+            compopt -o filenames 2>/dev/null
+            COMPREPLY=( $(compgen -f -- "$cur") )
+            return 0
+            ;;
+        OmletEdit)
+            COMPREPLY=( $(compgen -W "1 2 3 4 5 6 7 8" -- "$cur") )
+            return 0
+            ;;
+    esac
+
+    COMPREPLY=( $(compgen -W "OmletInfo OmletEdit OmletWallpaper" -- "$cur") )
+}
+complete -F _omlet_complete OmletInfo
+complete -F _omlet_complete OmletEdit
+complete -F _omlet_complete OmletWallpaper
+COMP_SCRIPT
+
 if ! grep -q "OmletOS prompt" "$BASHRC" 2>/dev/null; then
     cat >> "$BASHRC" <<'BASHRC_ADD'
 
@@ -220,17 +296,16 @@ if [ -f "$HOME/.omletos/config" ]; then
 fi
 
 # OmletOS command hints
-_omlet_complete() {
-    local cur="${COMP_WORDS[COMP_CWORD]}"
-    COMPREPLY=( $(compgen -W "OmletInfo OmletEdit" -- "$cur") )
-}
-complete -F _omlet_complete OmletInfo OmletEdit
+if [ -f "$HOME/.omletos/completions.bash" ]; then
+    . "$HOME/.omletos/completions.bash"
+fi
 BASHRC_ADD
 fi
 
 echo
 echo "=== OmletOS installation complete ==="
 echo "Available commands:"
-echo "  OmletInfo  - system information"
-echo "  OmletEdit  - appearance customization"
+echo "  OmletInfo                 - system information"
+echo "  OmletEdit                 - appearance customization"
+echo "  OmletWallpaper <image>    - set background image"
 echo "Run: source ~/.bashrc"
